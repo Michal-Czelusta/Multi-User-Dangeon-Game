@@ -36,6 +36,14 @@ public final class GameLogic {
     private final Map<SocketAddress, Session> sessions = new LinkedHashMap<>();
     /** Sesje według nicku (małymi literami – nicki są unikalne bez względu na wielkość liter). */
     private final Map<String, Session> byNick = new LinkedHashMap<>();
+    /**
+     * Adresy graczy, którzy niedawno wysłali LEAVE: ostatni seq i wynik, żeby powtórzony
+     * LEAVE dostał ponownie ACK. Wpisy wygasają po czasie {@link ServerConfig#inactivityTimeoutMs()}.
+     */
+    private final Map<SocketAddress, ClosedSession> recentlyClosed = new LinkedHashMap<>();
+
+    private record ClosedSession(long lastSeq, List<Message> replies, long closedAt) {
+    }
 
     public GameLogic(World world, ServerConfig config, Consumer<String> log) {
         this.world = world;
@@ -75,6 +83,7 @@ public final class GameLogic {
                 out.add(new Outgoing(s.address, m));
             }
         }
+        recentlyClosed.values().removeIf(c -> now - c.closedAt() > config.inactivityTimeoutMs());
         return out;
     }
 
@@ -95,7 +104,16 @@ public final class GameLogic {
     private void handleCommand(SocketAddress from, Message msg, long now, Out out) {
         Session s = sessions.get(from);
         if (s == null) {
+            ClosedSession closed = recentlyClosed.get(from);
+            if (closed != null && msg.seq() <= closed.lastSeq) {
+                // Powtórzony LEAVE (zginęło ACK) albo spóźniony duplikat sprzed wyjścia.
+                if (msg.seq() == closed.lastSeq) {
+                    closed.replies.forEach(out::reply);
+                }
+                return;
+            }
             if (msg.type() == MessageType.JOIN) {
+                recentlyClosed.remove(from);
                 join(from, msg, now, out);
             } else {
                 out.reply(err(msg, "Nie jesteś w grze. Najpierw dołącz (JOIN)."));
@@ -103,12 +121,21 @@ public final class GameLogic {
             return;
         }
         s.lastActivity = now;
-        if (msg.seq() <= s.lastAppliedSeq) {
+        if (msg.seq() == s.lastAppliedSeq) {
+            // Duplikat (retransmisja klienta): nie wykonujemy ponownie, tylko powtarzamy wynik.
+            s.lastReplies.forEach(out::reply);
+            return;
+        }
+        if (msg.seq() < s.lastAppliedSeq) {
+            // Spóźniony duplikat starszej komendy – klient już dawno dostał odpowiedź.
             return;
         }
         execute(s, msg, now, out);
         s.lastAppliedSeq = msg.seq();
         s.lastReplies = List.copyOf(out.replies);
+        if (msg.type() == MessageType.LEAVE) {
+            recentlyClosed.put(from, new ClosedSession(msg.seq(), s.lastReplies, now));
+        }
     }
 
     private void execute(Session s, Message msg, long now, Out out) {
