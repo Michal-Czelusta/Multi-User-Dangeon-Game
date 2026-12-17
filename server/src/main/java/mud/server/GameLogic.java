@@ -74,10 +74,25 @@ public final class GameLogic {
     }
 
     /**
-     * Praca okresowa (wątek sprzątający): ponowne wysłanie niepotwierdzonych wiadomości stanu.
+     * Praca okresowa (wątek sprzątający): usunięcie graczy milczących dłużej niż
+     * {@link ServerConfig#inactivityTimeoutMs()} (z powiadomieniem lokacji) oraz ponowne
+     * wysłanie niepotwierdzonych wiadomości stanu.
      */
     public synchronized List<Outgoing> tick(long now) {
         List<Outgoing> out = new ArrayList<>();
+        List<Session> expired = new ArrayList<>();
+        for (Session s : sessions.values()) {
+            if (now - s.lastActivity > config.inactivityTimeoutMs()) {
+                expired.add(s);
+            }
+        }
+        for (Session s : expired) {
+            remove(s);
+            Out events = new Out(s.address);
+            broadcast(s.roomId, s, EventInfo.of(EventKind.TIMEOUT, s.nick), now, events);
+            out.addAll(events.list);
+            log.accept(s.nick + " usunięty po " + (now - s.lastActivity) / 1000 + " s braku aktywności");
+        }
         for (Session s : sessions.values()) {
             for (Message m : s.channel.due(now, config.retransmitTimeoutMs())) {
                 out.add(new Outgoing(s.address, m));

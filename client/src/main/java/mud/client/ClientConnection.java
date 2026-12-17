@@ -44,6 +44,11 @@ public final class ClientConnection implements AutoCloseable {
     private long nextSeq = 1; // tylko wątek nadawczy
     private Thread sender;
     private Thread receiver;
+    private Thread heartbeat;
+    /** Czas (System.nanoTime) ostatniego PONG albo startu połączenia. */
+    private volatile long lastPongNanos;
+    private volatile boolean pingPending;
+    private volatile boolean connectionLost;
 
     private record Request(MessageType type, String payload, CompletableFuture<Message> future) {
     }
@@ -62,6 +67,48 @@ public final class ClientConnection implements AutoCloseable {
         running = true;
         receiver = Thread.ofVirtual().name("klient-odbior").start(this::receiveLoop);
         sender = Thread.ofVirtual().name("klient-nadawanie").start(this::sendLoop);
+    }
+
+    /**
+     * Uruchamia heartbeat: PING co {@code pingIntervalMs}; jeśli przez {@code pongTimeoutMs}
+     * nie przyjdzie żaden PONG, wywołuje {@link ClientListener#onConnectionLost()} (jeden raz).
+     */
+    public void startHeartbeat() {
+        lastPongNanos = System.nanoTime();
+        heartbeat = Thread.ofVirtual().name("klient-heartbeat").start(this::heartbeatLoop);
+    }
+
+    private void heartbeatLoop() {
+        long lastPingNanos = System.nanoTime();
+        try {
+            while (running) {
+                Thread.sleep(Math.min(100, config.pingIntervalMs()));
+                long now = System.nanoTime();
+                if (millisSince(lastPongNanos, now) > config.pongTimeoutMs()) {
+                    if (!connectionLost) {
+                        connectionLost = true;
+                        listener.onConnectionLost();
+                    }
+                    return;
+                }
+                if (millisSince(lastPingNanos, now) >= config.pingIntervalMs() && !pingPending) {
+                    lastPingNanos = now;
+                    pingPending = true;
+                    ping().whenComplete((r, e) -> pingPending = false);
+                }
+            }
+        } catch (InterruptedException e) {
+            // zamknięcie połączenia
+        }
+    }
+
+    private static long millisSince(long startNanos, long nowNanos) {
+        return TimeUnit.NANOSECONDS.toMillis(nowNanos - startNanos);
+    }
+
+    /** Czy heartbeat uznał połączenie za utracone. */
+    public boolean isConnectionLost() {
+        return connectionLost;
     }
 
     // ------------------------------------------------------------------ komendy
@@ -210,6 +257,9 @@ public final class ClientConnection implements AutoCloseable {
     }
 
     private void handleReply(Message m) {
+        if (m.type() == MessageType.PONG) {
+            lastPongNanos = System.nanoTime(); // każdy PONG dowodzi, że serwer żyje
+        }
         InFlight f = inFlight;
         if (f != null && f.seq() == m.seq() && completes(f.type(), m.type())) {
             f.future().complete(m);
@@ -300,6 +350,9 @@ public final class ClientConnection implements AutoCloseable {
         socket.close();
         if (sender != null) {
             sender.interrupt();
+        }
+        if (heartbeat != null) {
+            heartbeat.interrupt();
         }
         InFlight f = inFlight;
         if (f != null) {
