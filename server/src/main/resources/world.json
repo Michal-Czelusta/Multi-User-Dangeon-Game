@@ -1,0 +1,29 @@
+{
+  "start": "brama",
+  "rooms": [
+    {
+      "id": "brama",
+      "name": "Brama zamku",
+      "description": "Stoisz przed wysoką, okutą żelazem bramą. Na wschodzie widać dziedziniec, na południu dym z kuźni.",
+      "exits": { "wschod": "dziedziniec", "poludnie": "kuznia" }
+    },
+    {
+      "id": "dziedziniec",
+      "name": "Dziedziniec",
+      "description": "Brukowany dziedziniec ze studnią pośrodku. Na zachodzie brama, na południu wieża.",
+      "exits": { "zachod": "brama", "poludnie": "wieza" }
+    },
+    {
+      "id": "kuznia",
+      "name": "Kuźnia",
+      "description": "Gorąco bije od paleniska, a kowadło dźwięczy echem. Na północy brama, na wschodzie wieża.",
+      "exits": { "polnoc": "brama", "wschod": "wieza" }
+    },
+    {
+      "id": "wieza",
+      "name": "Wieża strażnicza",
+      "description": "Kręte schody prowadzą na szczyt wieży, skąd widać całą okolicę. Na północy dziedziniec, na zachodzie kuźnia.",
+      "exits": { "polnoc": "dziedziniec", "zachod": "kuznia" }
+    }
+  ]
+}
