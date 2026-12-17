@@ -4,7 +4,7 @@ Wielosobowa gra tekstowa typu MUD w architekturze klient–serwer, działająca 
 (`java.net.DatagramSocket`), bez frameworków sieciowych i bez zależności zewnętrznych
 (poza JUnit 5 w testach). Niezawodność (seq, ACK, retransmisja, deduplikacja, heartbeat)
 jest zaimplementowana w warstwie aplikacji. Szczegóły protokołu: [PROTOKOL.md](PROTOKOL.md).
-Odpowiedzi na pytania teoretyczne: [docs/ODPOWIEDZI.md](docs/ODPOWIEDZI.md).
+
 
 ## Struktura
 
