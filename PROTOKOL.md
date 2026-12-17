@@ -63,7 +63,8 @@ zawierać przecinka.
 
 ### 1.2. Pozostałe treści
 
-* `JOIN`: nick, 1–16 znaków: litery (także polskie), cyfry, `_`, `-`.
+* `JOIN`: nick, 1–16 znaków: litery (także polskie), cyfry, `_`, `-`. Nicki są unikalne
+  bez względu na wielkość liter (`Anna` i `anna` to ten sam nick).
 * `MOVE`: kierunek `polnoc`, `poludnie`, `wschod`, `zachod` (serwer akceptuje też wersję
   z ogonkami i dowolną wielkość liter).
 * `SAY`: tekst, niepusty, maksymalnie 1000 B UTF-8 (zapas na pola `EVENT`).
@@ -166,7 +167,12 @@ w innej kolejności lub podwójnie. Klient:
 * **odrzuca** wiadomość o seq mniejszym lub równym ostatnio zastosowanemu – świat nigdy
   się nie cofa (np. stary `ROOM` nie nadpisze nowej lokacji),
 * wiadomość z „przyszłości” (luka w numeracji) odkłada do bufora i stosuje, gdy dotrą
-  brakujące wcześniejsze; dzięki temu powiadomienia wyświetlają się w kolejności nadania.
+  brakujące wcześniejsze; dzięki temu powiadomienia wyświetlają się w kolejności nadania
+  (bufor obejmuje najwyżej 1024 numery naprzód; dalsze wiadomości są odrzucane bez ACK,
+  więc serwer je powtórzy).
+
+Wiadomość kończąca `LOOK` (`ROOM` z `re=seq`) kończy oczekiwanie na odpowiedź już w chwili
+odbioru, nawet jeśli czeka jeszcze w buforze na wcześniejsze wiadomości stanu.
 
 ## 6. Semantyka komend
 

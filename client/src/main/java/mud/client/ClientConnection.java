@@ -281,6 +281,11 @@ public final class ClientConnection implements AutoCloseable {
     }
 
     private void handleState(Message m) {
+        synchronized (sequencer) {
+            if (sequencer.isTooFarAhead(m.seq())) {
+                return; // poza buforem: bez ACK, serwer powtórzy ją później
+            }
+        }
         // ACK wysyłamy zawsze, także dla duplikatów – poprzednie ACK mogło zginąć.
         sendAck(m.seq());
         RoomInfo roomForLook = null;

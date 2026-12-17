@@ -43,6 +43,11 @@ public final class StateSequencer {
         return ready;
     }
 
+    /** Czy wiadomość wykracza poza bufor (nie wolno jej potwierdzać – serwer ją powtórzy). */
+    public boolean isTooFarAhead(long seq) {
+        return seq - lastApplied > MAX_BUFFERED;
+    }
+
     public long lastApplied() {
         return lastApplied;
     }
