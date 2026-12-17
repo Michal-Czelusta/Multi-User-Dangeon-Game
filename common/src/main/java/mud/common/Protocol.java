@@ -21,7 +21,19 @@ public final class Protocol {
     public static final long INACTIVITY_TIMEOUT_MS = 15_000;
     /** Domyślny port serwera. */
     public static final int DEFAULT_PORT = 4000;
+    /**
+     * Maksymalna długość wypowiedzi SAY w bajtach UTF-8. Mniejsza niż limit datagramu,
+     * bo serwer opakowuje tekst w EVENT z dodatkowymi polami.
+     */
+    public static final int MAX_SAY_BYTES = 1000;
+    /** Dozwolony nick: 1-16 liter (także polskich), cyfr, '_' lub '-'. */
+    public static final java.util.regex.Pattern NICK_PATTERN =
+            java.util.regex.Pattern.compile("[\\p{L}\\p{N}_-]{1,16}");
 
     private Protocol() {
+    }
+
+    public static boolean isValidNick(String nick) {
+        return nick != null && NICK_PATTERN.matcher(nick).matches();
     }
 }
